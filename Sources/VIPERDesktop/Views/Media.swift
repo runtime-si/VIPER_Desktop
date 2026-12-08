@@ -55,12 +55,13 @@ struct LiveFeed: View {
 
 struct FilmPlayer: NSViewRepresentable {
     var url: URL
+    var loop = false
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
-        view.controlsStyle = .floating
+        view.controlsStyle = loop ? .none : .floating
         view.videoGravity = .resizeAspect
-        view.showsFullScreenToggleButton = true
+        view.showsFullScreenToggleButton = !loop
         view.allowsMagnification = true
         load(url, into: view, context: context)
         return view
@@ -72,12 +73,24 @@ struct FilmPlayer: NSViewRepresentable {
 
     private func load(_ url: URL, into view: AVPlayerView, context: Context) {
         context.coordinator.url = url
-        let player = AVPlayer(url: url)
-        player.isMuted = true
-        view.player = player
-        player.play()
+        if loop {
+            let player = AVQueuePlayer()
+            context.coordinator.looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+            player.isMuted = true
+            view.player = player
+            player.play()
+        } else {
+            context.coordinator.looper = nil
+            let player = AVPlayer(url: url)
+            player.isMuted = true
+            view.player = player
+            player.play()
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
-    final class Coordinator { var url: URL? }
+    final class Coordinator {
+        var url: URL?
+        var looper: AVPlayerLooper?
+    }
 }

@@ -74,7 +74,11 @@ struct DeployButton: View {
                 .disabled(agent.running)
         } else if v.building || v.state.isNull {
             Button {} label: {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("正在仿真找策略") }.frame(maxWidth: .infinity)
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(v.phase == .search ? "正在找策略" : (v.phase == .waiting ? "正在连接" : "正在更新仿真"))
+                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(SecondaryButtonStyle(height: 40))
             .disabled(true)

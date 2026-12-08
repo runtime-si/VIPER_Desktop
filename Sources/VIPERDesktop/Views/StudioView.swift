@@ -6,6 +6,8 @@ struct StudioView: View {
     @EnvironmentObject private var model: AppModel
     @State private var tab: StageTab = .sim
     @State private var camera = ""
+    /// The simulation rollout picked to replay; none follows the newest.
+    @State private var rollout: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,9 +28,9 @@ struct StudioView: View {
 
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
-                    StageHeader(tab: $tab, camera: $camera)
+                    StageHeader(tab: $tab, camera: $camera, rollout: $rollout)
                     stage
-                    StageFooter(tab: tab)
+                    StageFooter(tab: tab, rollout: rollout)
                 }
                 .padding(20)
                 Divider().overlay(Palette.line)
@@ -53,7 +55,7 @@ struct StudioView: View {
         ZStack {
             Palette.stage
             switch tab {
-            case .sim: SimStage(camera: camera)
+            case .sim: SimStage(camera: camera, rollout: rollout)
             case .robot: RobotStage(camera: camera)
             }
         }
@@ -82,17 +84,40 @@ struct StageHeader: View {
     @EnvironmentObject private var model: AppModel
     @Binding var tab: StageTab
     @Binding var camera: String
+    @Binding var rollout: String?
 
     var body: some View {
-        HStack(spacing: 0) {
-            Segmented(items: [("sim", "仿真"), ("robot", model.view.onRobot ? "真机 · 直播" : "真机")],
+        let v = model.view
+        HStack(spacing: 10) {
+            Segmented(items: [("sim", "仿真"), ("robot", v.onRobot ? "真机 · 直播" : "真机")],
                       selected: Binding(get: { tab.rawValue }, set: { tab = StageTab(rawValue: $0) ?? .sim }),
-                      marks: model.view.realFailed ? ["robot"] : [])
+                      marks: v.realFailed ? ["robot"] : [])
             Spacer()
-            if model.view.cameras.count > 1 {
-                Segmented(items: model.view.cameras.map { ($0, Words.camera($0)) }, selected: $camera, marks: [])
+            if tab == .sim, !v.hasFeed("sim/\(camera)"), v.simFilms.count > 1 {
+                Menu {
+                    Button("最新一次") { rollout = nil }
+                    Divider()
+                    ForEach(v.simFilms) { film in
+                        Button(film.episode.replacingOccurrences(of: "attempt-", with: "第 ") + (film.episode.hasPrefix("attempt-") ? " 次尝试" : "")) {
+                            rollout = film.id
+                        }
+                    }
+                } label: {
+                    Text(rollout == nil ? "最新一次尝试" : label(rollout!))
+                        .font(.system(size: 12))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            if v.cameras.count > 1 {
+                Segmented(items: v.cameras.map { ($0, Words.camera($0)) }, selected: $camera, marks: [])
             }
         }
+    }
+
+    private func label(_ id: String) -> String {
+        let n = id.range(of: #"attempt-(\d+)"#, options: .regularExpression).map { String(id[$0].dropFirst(8)) }
+        return n.map { "第 \($0) 次尝试" } ?? "回放"
     }
 }
 
@@ -128,6 +153,7 @@ struct Segmented: View {
 struct StageFooter: View {
     @EnvironmentObject private var model: AppModel
     var tab: StageTab
+    var rollout: String?
 
     var body: some View {
         let v = model.view
@@ -136,23 +162,48 @@ struct StageFooter: View {
                 if let rate = v.simRate {
                     metric("仿真成功率", "\(Int((rate * 100).rounded()))%")
                 }
-                Text(v.policyReady ? "策略已就绪，可以部署" : (v.building ? "正在仿真里找策略" : ""))
+                switch v.phase {
+                case .search:
+                    if let a = shownAttempt(v) {
+                        metric("第 \(a.n) 次尝试", "", tint: Palette.ink)
+                        Text(a.text).lineLimit(1)
+                    } else {
+                        Text("正在仿真里找策略")
+                    }
+                case .scene, .survey:
+                    Text("正在更新仿真场景，完成后开始找策略")
+                case .ready:
+                    Text("策略已就绪，可以部署")
+                default:
+                    EmptyView()
+                }
             } else if let ep = v.realEpisodes.last {
                 metric("真机", ep.success ? "成功" : "失败", tint: ep.success ? Palette.green : Palette.amber)
                 if !ep.success, !ep.blame.isEmpty { Text("卡在「\(Words.blame(ep.blame))」") }
                 Text("共 \(v.realEpisodes.count) 次")
             }
             Spacer()
+            if tab == .sim, let e = v.elapsedText { Text(e).foregroundStyle(Palette.ink3) }
         }
         .font(.system(size: 12))
         .foregroundStyle(Palette.ink2)
         .frame(height: 18)
     }
 
+    /// The attempt whose rollout is on screen, else the newest.
+    private func shownAttempt(_ v: RunView) -> Attempt? {
+        let film = rollout.flatMap { id in v.simFilms.first { $0.id == id } } ?? v.simFilms.first
+        if let n = film.flatMap({ Int($0.episode.replacingOccurrences(of: "attempt-", with: "")) }),
+           let a = v.attempts.last(where: { $0.n == n }) { return a }
+        return v.attempts.last
+    }
+
     private func metric(_ label: String, _ value: String, tint: Color = Palette.ink) -> some View {
         HStack(spacing: 6) {
-            Text(label).foregroundStyle(Palette.ink3)
-            Text(value).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(tint)
+            Text(label).foregroundStyle(value.isEmpty ? Palette.ink : Palette.ink3).fontWeight(value.isEmpty ? .medium : .regular)
+            if !value.isEmpty {
+                Text(value).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(tint)
+            }
         }
     }
 }
@@ -160,22 +211,112 @@ struct StageFooter: View {
 struct SimStage: View {
     @EnvironmentObject private var model: AppModel
     var camera: String
+    var rollout: String?
 
     var body: some View {
         let v = model.view
         let name = "sim/\(camera)"
         if v.hasFeed(name) {
             LiveFeed(name: name, interval: 0.2)
+        } else if let film = rollout.flatMap({ id in v.simFilms.first { $0.id == id } }) ?? v.simFilms.first,
+                  v.phase == .search || v.phase == .ready || v.phase == .idle || v.phase == .real {
+            Rollout(film: film, live: v.phase == .search && rollout == nil)
         } else {
-            Placeholder(title: placeholderTitle, subtitle: "仿真画面准备好后会出现在这里", busy: v.alive || v.state.isNull)
+            switch v.phase {
+            case .waiting:
+                Placeholder(title: "正在连接引擎", subtitle: "", busy: true)
+            case .survey, .scene:
+                SceneProgress()
+            case .search:
+                Placeholder(title: "第一次尝试还在跑", subtitle: "仿真录像出来后会在这里循环播放", busy: true)
+            default:
+                Placeholder(title: "还没有仿真画面", subtitle: "", busy: false)
+            }
         }
     }
+}
 
-    private var placeholderTitle: String {
+/// One simulated try of the policy, looping, fetched once.
+struct Rollout: View {
+    @EnvironmentObject private var model: AppModel
+    var film: Film
+    var live: Bool
+    @State private var url: URL?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let url { FilmPlayer(url: url, loop: true) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            HStack(spacing: 6) {
+                if live { StatusDot(color: Palette.blue, size: 6) }
+                Text(live ? "仿真 · 最新尝试" : "仿真回放").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+            }
+            .padding(.horizontal, 9).frame(height: 22)
+            .background(Capsule().fill(.black.opacity(0.55)))
+            .padding(12)
+        }
+        .task(id: film.id) {
+            url = nil
+            url = await Films.local(film, root: model.view.root, engine: model.engine, runId: model.runId ?? "")
+        }
+    }
+}
+
+/// While the scene is rebuilt in simulation: what is being done, in order, instead of a spinner.
+struct SceneProgress: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
         let v = model.view
-        if v.state.isNull { return "正在连接引擎" }
-        if let running = v.steps.first(where: { $0.state == .running }) { return "\(running.title)中" }
-        return "还没有仿真画面"
+        let stages: [(String, String, [String])] = [
+            ("理解场景", "认出桌上的每个物体和它们的位置", ["survey"]),
+            ("重建场景", "为物体建模、对齐相机、检查物理", ["twin"]),
+            ("生成任务", "写出成功的判定标准", ["task"]),
+        ]
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("正在更新仿真")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text([v.sceneRound.map { "第 \($0) 轮" }, v.elapsedText, "完成后自动开始找策略"]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(stages, id: \.0) { title, detail, names in
+                    let state = names.map { v.targetState($0) }
+                    let running = v.alive && names.contains(v.whereTarget)
+                    let done = state.allSatisfy { $0 == "passed" }
+                    HStack(alignment: .top, spacing: 12) {
+                        Group {
+                            if running { ProgressView().controlSize(.mini) }
+                            else if done { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white) }
+                            else { Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1.2).frame(width: 9, height: 9) }
+                        }
+                        .frame(width: 16, height: 16)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(.system(size: 13, weight: running ? .semibold : .regular))
+                                .foregroundStyle(.white.opacity(running || done ? 0.95 : 0.45))
+                            Text(detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+                        }
+                    }
+                }
+            }
+            if !v.sceneLog.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(Array(v.sceneLog.suffix(5).enumerated()), id: \.offset) { i, line in
+                        Text(line)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.white.opacity(i == min(v.sceneLog.count, 5) - 1 ? 0.75 : 0.35))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: 420, alignment: .leading)
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
