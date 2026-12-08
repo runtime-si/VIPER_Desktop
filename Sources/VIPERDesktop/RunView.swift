@@ -25,16 +25,16 @@ struct Attempt: Identifiable, Equatable {
 
     /// `0/1 succeeded; failures: store_sg/closing_guard x1`, `training_probe`, or a list of review notes.
     var text: String {
-        if raw == "training_probe" { return "先在仿真里试探环境" }
+        if raw == "training_probe" { return "Probing the simulation" }
         if let r = raw.range(of: #"^\d+/\d+"#, options: .regularExpression) {
             let score = String(raw[r])
             if let f = raw.range(of: "failures: ") {
                 let blame = raw[f.upperBound...].split(separator: " ").first.map(String.init) ?? ""
-                return "试跑 \(score) 成功，卡在「\(Words.blame(blame))」"
+                return "\(score) succeeded, stuck at \(Words.blame(blame))"
             }
-            return "试跑 \(score) 成功"
+            return "\(score) succeeded"
         }
-        if raw.hasPrefix("[") { return "改动没通过检查，重新修改" }
+        if raw.hasPrefix("[") { return "Change rejected by review, revising" }
         return raw
     }
 
@@ -69,10 +69,10 @@ struct RunView {
 
     var steps: [Step] {
         let groups: [(String, String, String, [String], String)] = [
-            ("survey", "理解场景", "相机扫描桌面，认出每个物体", ["survey"], "survey"),
-            ("scene", "更新仿真", "把真实场景搬进仿真", ["twin", "task"], "task"),
-            ("policy", "找策略", "在仿真里反复试错", ["release"], "release"),
-            ("real", "真机", "部署到机器人上执行", ["recoveries", "real"], "real"),
+            ("survey", "Understand scene", "Cameras find every object", ["survey"], "survey"),
+            ("scene", "Update simulation", "Rebuild the real scene in simulation", ["twin", "task"], "task"),
+            ("policy", "Find policy", "Trial and error in simulation", ["release"], "release"),
+            ("real", "Robot", "Run on the real robot", ["recoveries", "real"], "real"),
         ]
         return groups.map { id, title, detail, names, final in
             var s = StepState.pending
@@ -87,17 +87,17 @@ struct RunView {
     private func live(_ step: String, _ s: StepState) -> String? {
         switch (step, s) {
         case ("scene", .running):
-            return [sceneRound.map { "第 \($0) 轮重建" }, elapsedText].compactMap { $0 }.joined(separator: " · ")
+            return [sceneRound.map { "Rebuild round \($0)" }, elapsedText].compactMap { $0 }.joined(separator: " · ")
         case ("scene", .passed):
-            return twinBodies.map { "仿真里有 \($0) 个物体" }
+            return twinBodies.map { "\($0) objects in the scene" }
         case ("policy", .running):
             var parts: [String] = []
-            if let n = attempts.last?.n ?? searchRound { parts.append("第 \(n) 次尝试") }
-            if let best = state["search"]["best"][0]["successes"].int, let n = state["search"]["best"][0]["n"].int { parts.append("最好 \(best)/\(n)") }
+            if let n = attempts.last?.n ?? searchRound { parts.append("Attempt \(n)") }
+            if let best = state["search"]["best"][0]["successes"].int, let n = state["search"]["best"][0]["n"].int { parts.append("best \(best)/\(n)") }
             if parts.isEmpty, let e = elapsedText { parts.append(e) }
             return parts.joined(separator: " · ")
         case ("policy", .passed):
-            return simRate.map { "仿真成功率 \(Int(($0 * 100).rounded()))%" }
+            return simRate.map { "\(Int(($0 * 100).rounded()))% success in simulation" }
         default:
             return nil
         }
@@ -119,6 +119,18 @@ struct RunView {
         return policyReady ? .ready : .idle
     }
 
+    /// Why the run stopped short of a policy, in plain words; none while it runs or once it has one.
+    var failure: String? {
+        guard !alive, !state.isNull, !policyReady, run["state"].string == "failed" || targetFailed != nil else { return nil }
+        let raw = reason.isEmpty ? (targetFailed ?? "") : reason
+        return Words.failure(raw)
+    }
+
+    private var targetFailed: String? {
+        state["targets"].array.first { $0["state"].string == "failed" && $0["name"].string != "real" }
+            .map { $0["reason"].string ?? "\($0["name"].string ?? "") failed" }
+    }
+
     var sceneRound: Int? { process["where"]["scene_author_round"].int }
     var searchRound: Int? { process["where"]["search_round"].int }
     var twinBodies: Int? { target("twin")["metrics"]["bodies"].int }
@@ -131,7 +143,7 @@ struct RunView {
     var elapsedText: String? {
         guard let e = elapsed else { return nil }
         let m = Int(e / 60)
-        return m < 1 ? "刚开始" : (m < 60 ? "已用 \(m) 分钟" : "已用 \(m / 60) 小时 \(m % 60) 分")
+        return m < 1 ? "Just started" : (m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min")
     }
 
     /// The policy search's tries, from the engine's log: `... policy attempt 9: 0/1 succeeded; failures: store_sg/closing_guard x1`.
@@ -260,34 +272,49 @@ struct RunView {
 
 enum Words {
     static let nodes: [String: String] = [
-        "look": "观察桌面", "relay": "接力调度", "wait": "等待",
-        "pick_left": "左臂抓取", "pick_right": "右臂抓取",
-        "place_left": "左臂放置", "place_right": "右臂放置",
-        "catch_left": "左臂接取", "catch_right": "右臂接取",
-        "home_right": "右臂回位", "home_left": "左臂回位",
-        "done": "完成", "abort": "放弃",
+        "look": "Look", "relay": "Relay", "wait": "Wait",
+        "pick_left": "Left pick", "pick_right": "Right pick",
+        "place_left": "Left place", "place_right": "Right place",
+        "catch_left": "Left catch", "catch_right": "Right catch",
+        "home_right": "Right home", "home_left": "Left home",
+        "done": "Done", "abort": "Abort",
     ]
     static let steps: [String: String] = [
-        "plan": "规划", "open": "张开夹爪", "close": "闭合夹爪", "above": "移到上方", "down": "下降",
-        "raise": "抬起", "check": "确认抓稳", "centre": "对准", "view": "看一眼", "watch": "盯住来件",
-        "ready": "就位", "over": "移到目标上方", "lower": "放低", "release": "松开", "up": "离开",
-        "perceive": "识别物体", "observe": "拍照", "squeeze": "夹紧", "still": "确认还在", "ident": "辨认",
-        "fit": "找放置位置", "hand_over": "交接", "gone": "确认拿走", "seen": "复查",
+        "plan": "plan", "open": "open gripper", "close": "close gripper", "above": "move above", "down": "descend",
+        "raise": "lift", "check": "check grasp", "centre": "align", "view": "look", "watch": "watch for the part",
+        "ready": "get ready", "over": "move over target", "lower": "lower", "release": "release", "up": "retreat",
+        "perceive": "perceive", "observe": "capture", "squeeze": "squeeze", "still": "check still held", "ident": "identify",
+        "fit": "find placement", "hand_over": "hand over", "gone": "check taken", "seen": "recheck",
     ]
 
     static func camera(_ name: String) -> String {
-        let known = ["top": "俯视", "overhead": "俯视", "chest": "胸前", "waist": "腰部", "front": "正面",
-                     "left_wrist": "左腕", "right_wrist": "右腕", "wrist": "手腕", "cam_waist": "腰部",
-                     "cam_wrist_l": "左腕", "cam_wrist_r": "右腕"]
+        let known = ["top": "Top", "overhead": "Top", "chest": "Chest", "waist": "Waist", "front": "Front",
+                     "left_wrist": "Left wrist", "right_wrist": "Right wrist", "wrist": "Wrist", "cam_waist": "Waist",
+                     "cam_wrist_l": "Left wrist", "cam_wrist_r": "Right wrist"]
         return known[name] ?? name.replacingOccurrences(of: "_", with: " ")
+    }
+
+    /// `task: the goal names objects the twin lacks: ['blue_cube']` → `The scene has no blue cube.`
+    static func failure(_ raw: String) -> String {
+        var text = raw
+        if let colon = text.firstIndex(of: ":"), ["survey", "twin", "task", "release"].contains(String(text[..<colon])) {
+            text = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+        }
+        if text.hasPrefix("the goal names objects the twin lacks") {
+            let quoted = text.split(separator: "'", omittingEmptySubsequences: false)
+            let names = stride(from: 1, to: quoted.count, by: 2).map { quoted[$0].replacingOccurrences(of: "_", with: " ") }
+            return "The scene has no \(names.joined(separator: ", ")). Describe the task with objects that are there."
+        }
+        if text.isEmpty { return "The run stopped before it found a policy." }
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     static func logLine(_ line: String) -> String {
         let known: [(String, String)] = [
-            ("Building uploaded scene", "读取上传的场景"), ("building survey", "扫描场景"),
-            ("building twin", "在仿真里重建场景"), ("twin passed its gate", "仿真场景通过检查"),
-            ("building task", "生成任务和成功判定"), ("task passed its gate", "任务判定通过检查"),
-            ("building release", "开始找策略"), ("survey passed its gate", "场景理解完成"),
+            ("Building uploaded scene", "Reading the uploaded scene"), ("building survey", "Scanning the scene"),
+            ("building twin", "Rebuilding the scene in simulation"), ("twin passed its gate", "Scene passed its checks"),
+            ("building task", "Writing the task and its success check"), ("task passed its gate", "Task check passed"),
+            ("building release", "Starting the policy search"), ("survey passed its gate", "Scene understood"),
         ]
         if let hit = known.first(where: { line.hasPrefix($0.0) }) { return hit.1 }
         return line
@@ -298,7 +325,7 @@ enum Words {
         return nodes[base] ?? base.replacingOccurrences(of: "_", with: " ")
     }
 
-    /// `pick_right_sg/close` → `右臂抓取 · 闭合夹爪`.
+    /// `pick_right_sg/close` → `Right pick · close gripper`.
     static func blame(_ blame: String) -> String {
         let parts = blame.split(separator: "/").map(String.init)
         guard let first = parts.first else { return blame }

@@ -10,7 +10,7 @@ struct SidePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 16) {
-                SectionLabel(text: "进度")
+                SectionLabel(text: "PROGRESS")
                 StepList(steps: model.view.steps)
                 DeployButton(agent: agent)
             }
@@ -19,10 +19,10 @@ struct SidePanel: View {
             Divider().overlay(Palette.line)
 
             HStack {
-                SectionLabel(text: "反馈")
+                SectionLabel(text: "FEEDBACK")
                 Spacer()
                 Toggle(isOn: $model.settings.autoIterate) {
-                    Text("失败后自动改进").font(.system(size: 11)).foregroundStyle(Palette.ink3)
+                    Text("Auto-improve on failure").font(.system(size: 11)).foregroundStyle(Palette.ink3)
                 }
                 .toggleStyle(.switch)
                 .controlSize(.mini)
@@ -33,6 +33,7 @@ struct SidePanel: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        if let why = model.view.failure { RunFailureNote(reason: why) }
                         if model.view.realFailed && agent.steps.isEmpty && !agent.running { FailureNote() }
                         AgentSessionView(agent: agent)
                         ProgressFeed()
@@ -49,7 +50,7 @@ struct SidePanel: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("", text: $text, prompt: Text("哪里不够好？比如「抓的位置偏左了」").foregroundStyle(Palette.ink3), axis: .vertical)
+            TextField("", text: $text, prompt: Text("What should be better? e.g. \"grasp is too far left\"").foregroundStyle(Palette.ink3), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.ink)
@@ -81,6 +82,28 @@ struct SidePanel: View {
     }
 }
 
+struct RunFailureNote: View {
+    @EnvironmentObject private var model: AppModel
+    var reason: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                StatusDot(color: Palette.red, size: 6)
+                Text("Couldn't find a policy").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+            }
+            Text(reason)
+                .font(.system(size: 12)).foregroundStyle(Palette.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            Button("Retry") { model.rebuild() }.buttonStyle(.link).font(.system(size: 12))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel(10)
+    }
+}
+
 struct FailureNote: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
@@ -88,12 +111,12 @@ struct FailureNote: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 StatusDot(color: Palette.amber, size: 6)
-                Text("真机没有成功").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("The robot run failed").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
             }
-            Text((ep.map { $0.blame.isEmpty ? "" : "卡在「\(Words.blame($0.blame))」。" } ?? "") + "可以在左边回放录像，告诉它哪里不对，或者让它自己找原因。")
+            Text((ep.map { $0.blame.isEmpty ? "" : "Stuck at \(Words.blame($0.blame)). " } ?? "") + "Replay the film on the left and say what went wrong, or let VIPER find the cause.")
                 .font(.system(size: 12)).foregroundStyle(Palette.ink2)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("自动找原因并修复") { model.iterate(nil) }
+            Button("Find the cause and fix it") { model.iterate(nil) }
                 .buttonStyle(SecondaryButtonStyle())
         }
         .padding(14)
@@ -128,7 +151,7 @@ struct AgentSessionView: View {
                 if agent.running && agent.steps.isEmpty {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.mini).frame(width: 16)
-                        Text("正在看发生了什么…").font(.system(size: 12)).foregroundStyle(Palette.ink)
+                        Text("Looking at what happened…").font(.system(size: 12)).foregroundStyle(Palette.ink)
                     }
                 }
                 if !agent.error.isEmpty {
@@ -145,9 +168,9 @@ struct AgentSessionView: View {
                         if !agent.changed.isEmpty {
                             HStack(spacing: 8) {
                                 Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.green)
-                                Text("新策略已就绪").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.green)
+                                Text("New policy ready").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.green)
                                 Spacer()
-                                Button("撤销") { agent.undo() }.buttonStyle(.link).font(.system(size: 12))
+                                Button("Undo") { agent.undo() }.buttonStyle(.link).font(.system(size: 12))
                             }
                         }
                     }
@@ -156,7 +179,7 @@ struct AgentSessionView: View {
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.sunken))
                 }
                 if agent.running {
-                    Button("停下") { agent.cancel() }.buttonStyle(.link).font(.system(size: 12))
+                    Button("Stop") { agent.cancel() }.buttonStyle(.link).font(.system(size: 12))
                 }
             }
         }

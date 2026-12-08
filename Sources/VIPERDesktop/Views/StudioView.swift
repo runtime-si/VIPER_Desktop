@@ -14,7 +14,7 @@ struct StudioView: View {
             TopBar {
                 Button { model.backToTasks() } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(PlainIconButtonStyle())
-                    .help("换一个任务")
+                    .help("New task")
                 Text(model.view.instruction.isEmpty ? "…" : model.view.instruction)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.ink)
@@ -74,8 +74,8 @@ struct RobotBadge: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Palette.ink2)
         }
-        .help("\(model.robotLabel) · \(model.engine?.isLocal == true ? "本机引擎" : "云端引擎")\n\(model.probe.summary)")
-        .contextMenu { Button("断开机器人") { model.disconnect() } }
+        .help("\(model.robotLabel) · \(model.engine?.isLocal == true ? "local engine" : "cloud engine")\n\(model.probe.summary)")
+        .contextMenu { Button("Disconnect robot") { model.disconnect() } }
     }
 }
 
@@ -89,21 +89,21 @@ struct StageHeader: View {
     var body: some View {
         let v = model.view
         HStack(spacing: 10) {
-            Segmented(items: [("sim", "仿真"), ("robot", v.onRobot ? "真机 · 直播" : "真机")],
+            Segmented(items: [("sim", "Simulation"), ("robot", v.onRobot ? "Robot · Live" : "Robot")],
                       selected: Binding(get: { tab.rawValue }, set: { tab = StageTab(rawValue: $0) ?? .sim }),
                       marks: v.realFailed ? ["robot"] : [])
             Spacer()
             if tab == .sim, !v.hasFeed("sim/\(camera)"), v.simFilms.count > 1 {
                 Menu {
-                    Button("最新一次") { rollout = nil }
+                    Button("Latest") { rollout = nil }
                     Divider()
                     ForEach(v.simFilms) { film in
-                        Button(film.episode.replacingOccurrences(of: "attempt-", with: "第 ") + (film.episode.hasPrefix("attempt-") ? " 次尝试" : "")) {
+                        Button(film.episode.replacingOccurrences(of: "attempt-", with: "Attempt ")) {
                             rollout = film.id
                         }
                     }
                 } label: {
-                    Text(rollout == nil ? "最新一次尝试" : label(rollout!))
+                    Text(rollout == nil ? "Latest attempt" : label(rollout!))
                         .font(.system(size: 12))
                 }
                 .menuStyle(.borderlessButton)
@@ -117,7 +117,7 @@ struct StageHeader: View {
 
     private func label(_ id: String) -> String {
         let n = id.range(of: #"attempt-(\d+)"#, options: .regularExpression).map { String(id[$0].dropFirst(8)) }
-        return n.map { "第 \($0) 次尝试" } ?? "回放"
+        return n.map { "Attempt \($0)" } ?? "Replay"
     }
 }
 
@@ -160,27 +160,27 @@ struct StageFooter: View {
         HStack(spacing: 14) {
             if tab == .sim {
                 if let rate = v.simRate {
-                    metric("仿真成功率", "\(Int((rate * 100).rounded()))%")
+                    metric("Sim success", "\(Int((rate * 100).rounded()))%")
                 }
                 switch v.phase {
                 case .search:
                     if let a = shownAttempt(v) {
-                        metric("第 \(a.n) 次尝试", "", tint: Palette.ink)
+                        metric("Attempt \(a.n)", "", tint: Palette.ink)
                         Text(a.text).lineLimit(1)
                     } else {
-                        Text("正在仿真里找策略")
+                        Text("Finding a policy in simulation")
                     }
                 case .scene, .survey:
-                    Text("正在更新仿真场景，完成后开始找策略")
+                    Text("Updating the simulation; the policy search starts after")
                 case .ready:
-                    Text("策略已就绪，可以部署")
+                    Text("Policy ready to deploy")
                 default:
                     EmptyView()
                 }
             } else if let ep = v.realEpisodes.last {
-                metric("真机", ep.success ? "成功" : "失败", tint: ep.success ? Palette.green : Palette.amber)
-                if !ep.success, !ep.blame.isEmpty { Text("卡在「\(Words.blame(ep.blame))」") }
-                Text("共 \(v.realEpisodes.count) 次")
+                metric("Robot", ep.success ? "Succeeded" : "Failed", tint: ep.success ? Palette.green : Palette.amber)
+                if !ep.success, !ep.blame.isEmpty { Text("Stuck at \(Words.blame(ep.blame))") }
+                Text("\(v.realEpisodes.count) run\(v.realEpisodes.count == 1 ? "" : "s")")
             }
             Spacer()
             if tab == .sim, let e = v.elapsedText { Text(e).foregroundStyle(Palette.ink3) }
@@ -224,13 +224,13 @@ struct SimStage: View {
         } else {
             switch v.phase {
             case .waiting:
-                Placeholder(title: "正在连接引擎", subtitle: "", busy: true)
+                Placeholder(title: "Connecting to the engine", subtitle: "", busy: true)
             case .survey, .scene:
                 SceneProgress()
             case .search:
-                Placeholder(title: "第一次尝试还在跑", subtitle: "仿真录像出来后会在这里循环播放", busy: true)
+                Placeholder(title: "The first attempt is still running", subtitle: "Its simulation film will loop here when ready", busy: true)
             default:
-                Placeholder(title: "还没有仿真画面", subtitle: "", busy: false)
+                Placeholder(title: "No simulation view yet", subtitle: "", busy: false)
             }
         }
     }
@@ -248,7 +248,7 @@ struct Rollout: View {
             if let url { FilmPlayer(url: url, loop: true) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             HStack(spacing: 6) {
                 if live { StatusDot(color: Palette.blue, size: 6) }
-                Text(live ? "仿真 · 最新尝试" : "仿真回放").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                Text(live ? "Simulation · latest attempt" : "Simulation replay").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
             }
             .padding(.horizontal, 9).frame(height: 22)
             .background(Capsule().fill(.black.opacity(0.55)))
@@ -268,16 +268,16 @@ struct SceneProgress: View {
     var body: some View {
         let v = model.view
         let stages: [(String, String, [String])] = [
-            ("理解场景", "认出桌上的每个物体和它们的位置", ["survey"]),
-            ("重建场景", "为物体建模、对齐相机、检查物理", ["twin"]),
-            ("生成任务", "写出成功的判定标准", ["task"]),
+            ("Understand scene", "Find every object and where it is", ["survey"]),
+            ("Rebuild scene", "Model objects, align cameras, check physics", ["twin"]),
+            ("Write task", "Define what success means", ["task"]),
         ]
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("正在更新仿真")
+                Text("Updating simulation")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
-                Text([v.sceneRound.map { "第 \($0) 轮" }, v.elapsedText, "完成后自动开始找策略"]
+                Text([v.sceneRound.map { "Round \($0)" }, v.elapsedText, "The policy search starts automatically after"]
                         .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.5))
@@ -332,7 +332,7 @@ struct RobotStage: View {
                 LiveFeed(name: "camera/\(camera)", interval: 0.15)
                 HStack(spacing: 6) {
                     StatusDot(color: Palette.red, size: 6)
-                    Text("直播").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                    Text("Live").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                 }
                 .padding(.horizontal, 9).frame(height: 22)
                 .background(Capsule().fill(.black.opacity(0.55)))
@@ -344,7 +344,7 @@ struct RobotStage: View {
             }
             .task(id: film.id) { await load(film) }
         } else {
-            Placeholder(title: "还没有上过真机", subtitle: "部署后这里直播机器人画面，失败时可以回放录像", busy: false)
+            Placeholder(title: "Not run on the robot yet", subtitle: "After deploying, the robot streams here; failed runs can be replayed", busy: false)
         }
     }
 
@@ -381,12 +381,12 @@ struct RequestBanner: View {
         HStack(spacing: 14) {
             Image(systemName: "hand.raised").font(.system(size: 15)).foregroundStyle(Palette.amber)
             VStack(alignment: .leading, spacing: 3) {
-                Text("机器人需要你帮一下").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("The robot needs a hand").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 Text(model.view.pendingRequest["say"].string ?? "")
                     .font(.system(size: 12)).foregroundStyle(Palette.ink2).lineLimit(3)
             }
             .frame(maxWidth: 480, alignment: .leading)
-            Button("好了，继续") { model.answerRequest() }.buttonStyle(PrimaryButtonStyle(height: 32))
+            Button("Done, continue") { model.answerRequest() }.buttonStyle(PrimaryButtonStyle(height: 32))
         }
         .padding(14)
         .panel(12)

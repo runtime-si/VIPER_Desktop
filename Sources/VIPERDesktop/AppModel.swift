@@ -52,6 +52,8 @@ final class AppModel: ObservableObject {
     @Published var simName = ""
     @Published var examples: [String] = []
     @Published var recent: [RecentTask] = []
+    /// A task to put back in the task box, when the user goes back to change it.
+    @Published var draft = ""
     private var onboardEngine: Engine?
     private var onboardSite: String?
 
@@ -83,7 +85,7 @@ final class AppModel: ObservableObject {
                     guard await e.health(), let catalog = try? await e.catalog(),
                           catalog["robots"].array.contains(where: { $0["name"].string == robot }) else { continue }
                     await use(e, robot: robot, label: robot)
-                    if let open { self.open(open) }
+                    if let open { self.open(open) } else if let task = arg("--task") { createTask(task) }
                     return
                 }
             }
@@ -103,13 +105,13 @@ final class AppModel: ObservableObject {
 
     func chooseKey() {
         let panel = NSOpenPanel()
-        panel.title = "选择 SSH 私钥"
+        panel.title = "Choose an SSH private key"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh")
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if let copy = Self.privateKey(url.path) { keyPath = copy } else { connectError = "读不了这个密钥文件" }
+        if let copy = Self.privateKey(url.path) { keyPath = copy } else { connectError = "Could not read that key file" }
     }
 
     /// ssh refuses a key others can read, as a downloaded one usually is: use a copy only the user can read.
@@ -136,7 +138,7 @@ final class AppModel: ObservableObject {
         guard !connecting else { return }
         if !keyPath.isEmpty, let safe = Self.privateKey(keyPath) { keyPath = safe }
         guard var parsed = RobotLink.parse(linkText, key: keyPath.isEmpty ? nil : keyPath) else {
-            connectError = "请输入机器人的 SSH 地址，例如 ssh user@robot.local"
+            connectError = "Enter the robot's SSH address, e.g. ssh user@robot.local"
             return
         }
         if let i = parsed.args.firstIndex(of: "-i"), i + 1 < parsed.args.count,
@@ -148,7 +150,7 @@ final class AppModel: ObservableObject {
         connecting = true
         checks = [
             ConnectCheck(id: "ssh", title: "SSH"),
-            ConnectCheck(id: "robot", title: "机器人"),
+            ConnectCheck(id: "robot", title: "Robot"),
             ConnectCheck(id: "engine", title: "VIPER"),
         ]
         Task {
@@ -156,8 +158,8 @@ final class AppModel: ObservableObject {
             set("ssh", .running)
             let r = await parsed.run(RobotProbe.script, timeout: 20)
             guard r.ok else {
-                set("ssh", .failed, r.lastError.isEmpty ? "连不上" : r.lastError)
-                connectError = "SSH 连不上机器人。检查地址、网络和密钥。"
+                set("ssh", .failed, r.lastError.isEmpty ? "Unreachable" : r.lastError)
+                connectError = "Could not reach the robot over SSH. Check the address, network and key."
                 return
             }
             let p = RobotProbe(output: r.out)
@@ -201,22 +203,22 @@ final class AppModel: ObservableObject {
             }
         }
         guard let e = onboardEngine ?? reachable.first(where: { !$0.isLocal }) ?? reachable.first else {
-            set("engine", .failed, "找不到引擎")
-            connectError = "连不上 VIPER 引擎。检查网络，或在设置里填写引擎地址和密钥。"
+            set("engine", .failed, "No engine")
+            connectError = "Could not reach a VIPER engine. Check the network, or set the engine address and key in Settings."
             return
         }
         onboardEngine = e
         if let siteId = onboardSite {
             let site = await e.sites().first { $0["id"].string == siteId } ?? .null
             if site["connected"].bool == true {
-                set("engine", .running, "注册机器人")
+                set("engine", .running, "Registering robot")
                 await register(e, site: siteId)
             } else {
-                set("engine", .failed, "连接器未运行")
+                set("engine", .failed, "Connector not running")
                 onboarding = .start
             }
         } else {
-            set("engine", .failed, "还没有接入")
+            set("engine", .failed, "Not set up yet")
             onboarding = .install
         }
     }
@@ -229,35 +231,35 @@ final class AppModel: ObservableObject {
         sudoPassword = ""
         Task {
             if mode == .install {
-                onboarding = .working("申请配对码")
+                onboarding = .working("Requesting a pairing code")
                 let pairing: JSON
                 do { pairing = try await e.pairing(name: probe.hostname) } catch {
-                    onboarding = .failed("拿不到配对码：\(error.localizedDescription)")
+                    onboarding = .failed("Could not get a pairing code: \(error.localizedDescription)")
                     return
                 }
                 guard let code = pairing["code"].string, let site = pairing["site_id"].string else {
-                    onboarding = .failed("引擎没有返回配对码")
+                    onboarding = .failed("The engine returned no pairing code")
                     return
                 }
                 onboardSite = site
-                onboarding = .working("在机器人上安装 VIPER 连接器（约 1–3 分钟）")
+                onboarding = .working("Installing the VIPER connector on the robot (1–3 min)")
                 let api = e.base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                 let r = await root(link, "curl -fsSL \(api)/install.sh | bash -s -- --pair \(code) --api \(api)", password: password, timeout: 900)
                 guard r.ok else {
-                    onboarding = .failed(r.lastError.isEmpty ? "安装失败" : r.lastError)
+                    onboarding = .failed(r.lastError.isEmpty ? "Install failed" : r.lastError)
                     return
                 }
             } else {
-                onboarding = .working("启动 VIPER 连接器")
+                onboarding = .working("Starting the VIPER connector")
                 let r = await root(link, "systemctl start viper-agent", password: password, timeout: 60)
                 guard r.ok else {
-                    onboarding = .failed(r.lastError.isEmpty ? "启动失败" : r.lastError)
+                    onboarding = .failed(r.lastError.isEmpty ? "Could not start it" : r.lastError)
                     return
                 }
             }
-            onboarding = .working("等待机器人上线")
+            onboarding = .working("Waiting for the robot to come online")
             guard let site = onboardSite, await waitConnected(e, site: site) else {
-                onboarding = .failed("连接器启动了，但 2 分钟内没有连上 VIPER。查看机器人上的 viper-agent 日志。")
+                onboarding = .failed("The connector started but did not reach VIPER within 2 minutes. Check viper-agent's log on the robot.")
                 return
             }
             await register(e, site: site)
@@ -278,13 +280,13 @@ final class AppModel: ObservableObject {
     }
 
     private func register(_ e: Engine, site: String) async {
-        onboarding = .working("注册机器人，运行自检")
+        onboarding = .working("Registering the robot and running its checks")
         let robot: JSON
         do { robot = try await e.register(site: site, name: probe.hostname) } catch {
-            onboarding = .failed("注册失败：\(error.localizedDescription)")
+            onboarding = .failed("Registration failed: \(error.localizedDescription)")
             return
         }
-        guard let id = robot["id"].string else { onboarding = .failed("引擎没有返回机器人编号"); return }
+        guard let id = robot["id"].string else { onboarding = .failed("The engine returned no robot id"); return }
         for _ in 0..<90 {
             let r = (try? await e.robot(id)) ?? .null
             switch r["check"]["state"].string {
@@ -294,13 +296,13 @@ final class AppModel: ObservableObject {
                 return
             case "failed":
                 let failed = r["check"]["results"].array.first { $0["ok"].bool == false }
-                onboarding = .failed("自检没通过：\(failed?["name"].string ?? "") \(failed?["detail"].string ?? "")")
+                onboarding = .failed("A check failed: \(failed?["name"].string ?? "") \(failed?["detail"].string ?? "")")
                 return
             default:
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
-        onboarding = .failed("自检超时。机器人可能在等人确认上电。")
+        onboarding = .failed("The checks timed out. The robot may be waiting for someone to confirm power.")
     }
 
     /// The robot is known: pick its task and simulator from what the engine offers for it.
@@ -314,7 +316,7 @@ final class AppModel: ObservableObject {
         taskKind = combo?["task"].string ?? "instructed"
         simName = combo?["sim"].string ?? ""
         examples = catalog["tasks"].array.filter { $0["name"].string == taskKind }.flatMap { $0["examples"].array.compactMap(\.string) }
-        set("engine", .ok, "\(e.isLocal ? "本机" : "云端") · \(label)")
+        set("engine", .ok, "\(e.isLocal ? "Local" : "Cloud") · \(label)")
         await loadRecent()
         try? await Task.sleep(nanoseconds: 400_000_000)
         withAnimation(.easeInOut(duration: 0.35)) { phase = .task }
@@ -359,10 +361,10 @@ final class AppModel: ObservableObject {
             defer { starting = false }
             do {
                 let made = try await engine.create(robot: robotName, task: taskKind, sim: simName, instruction: instruction)
-                guard let id = made["id"].string else { throw EngineError(message: "引擎没有返回任务编号") }
+                guard let id = made["id"].string else { throw EngineError(message: "The engine returned no run id") }
                 open(id)
             } catch {
-                flash("没能开始：\(error.localizedDescription)")
+                flash("Could not start: \(error.localizedDescription)")
             }
         }
     }
@@ -372,8 +374,13 @@ final class AppModel: ObservableObject {
         view = RunView(state: .null, run: .null)
         armed = false
         withAnimation(.easeInOut(duration: 0.35)) { phase = .studio }
-        if let engine { Task { await engine.setLanguage(id, "zh") } }
+        if let engine { Task { await engine.setLanguage(id, "en") } }
         startPolling()
+    }
+
+    func editTask() {
+        draft = view.instruction
+        backToTasks()
     }
 
     func backToTasks() {
@@ -425,7 +432,7 @@ final class AppModel: ObservableObject {
     func requestDeploy() {
         guard view.policyReady, !view.alive else { return }
         if probe.armBusy {
-            flash("有人正在使用真臂，等对方结束后再部署。")
+            flash("Someone is using the arms. Deploy when they are done.")
             return
         }
         confirmDeploy = true
@@ -445,9 +452,9 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 try await engine.start(id, until: "real")
-                flash("正在部署到真机")
+                flash("Deploying to the robot")
             } catch {
-                flash("部署失败：\(error.localizedDescription)")
+                flash("Deploy failed: \(error.localizedDescription)")
             }
         }
     }
@@ -484,7 +491,7 @@ final class AppModel: ObservableObject {
                 _ = await link.run(settings.stopCommand, timeout: 10)
             }
             try? await engine.stop(id)
-            flash("已停机")
+            flash("Stopped")
             await refresh()
         }
     }
@@ -514,8 +521,8 @@ final class AppModel: ObservableObject {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         let lower = t.lowercased()
-        if ["停机", "停", "停止", "stop", "急停"].contains(lower) { stop(); return }
-        if ["开始", "上真机", "部署", "重来", "再来一次", "start", "go", "deploy"].contains(lower) { requestDeploy(); return }
+        if ["stop", "halt", "e-stop", "停", "停机"].contains(lower) { stop(); return }
+        if ["start", "go", "deploy", "run it", "again", "部署"].contains(lower) { requestDeploy(); return }
         iterate(t)
     }
 

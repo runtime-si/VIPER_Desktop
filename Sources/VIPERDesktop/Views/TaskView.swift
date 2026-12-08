@@ -14,11 +14,11 @@ struct TaskView: View {
             Spacer()
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("要机器人做什么？")
+                    Text("What should the robot do?")
                         .font(.system(size: 28, weight: .semibold))
                         .tracking(-0.4)
                         .foregroundStyle(Palette.ink)
-                    Text("用任何语言描述任务。VIPER 会重建仿真、找到策略，你确认后一键部署。")
+                    Text("Describe the task in any language. VIPER rebuilds the scene in simulation, finds a policy, and deploys it when you say so.")
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.ink2)
                 }
@@ -47,12 +47,15 @@ struct TaskView: View {
             Spacer()
             Spacer()
         }
-        .onAppear { focused = true }
+        .onAppear {
+            if !model.draft.isEmpty { text = model.draft; model.draft = "" }
+            focused = true
+        }
     }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField("", text: $text, prompt: Text("例如：用桌上的卷尺量出盒子的长宽高").foregroundStyle(Palette.ink3), axis: .vertical)
+            TextField("", text: $text, prompt: Text("e.g. Put the red cube on the plate").foregroundStyle(Palette.ink3), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .foregroundStyle(Palette.ink)
@@ -64,11 +67,11 @@ struct TaskView: View {
                 Text(model.robotLabel)
                 if !model.simName.isEmpty {
                     Text("·")
-                    Text("仿真 \(model.simName)")
+                    Text("Simulation: \(model.simName)")
                 }
                 Spacer()
                 Button { model.createTask(text) } label: {
-                    if model.starting { ProgressView().controlSize(.small) } else { Text("开始") }
+                    if model.starting { ProgressView().controlSize(.small) } else { Text("Start") }
                 }
                 .buttonStyle(PrimaryButtonStyle(height: 30))
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.starting)
@@ -84,7 +87,7 @@ struct TaskView: View {
 
     private var recent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "最近")
+            SectionLabel(text: "Recent")
             VStack(spacing: 0) {
                 ForEach(Array(model.recent.prefix(4).enumerated()), id: \.element.id) { i, r in
                     Button { model.open(r.id) } label: {
@@ -117,7 +120,7 @@ struct TaskView: View {
     }
 
     private func stateLabel(_ state: String) -> String {
-        ["running": "进行中", "starting": "启动中", "done": "完成", "succeeded": "完成", "failed": "失败",
-         "stopped": "已停", "created": "未开始", "paused": "暂停"][state] ?? state
+        ["running": "Running", "starting": "Starting", "done": "Done", "succeeded": "Done", "failed": "Failed",
+         "stopped": "Stopped", "created": "Not started", "paused": "Paused"][state] ?? state
     }
 }

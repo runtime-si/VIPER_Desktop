@@ -166,8 +166,8 @@ struct RobotProbe: Equatable {
 
     var summary: String {
         var parts: [String] = []
-        if cameras > 0 { parts.append("\(cameras) 个相机") }
-        if !buses.isEmpty { parts.append("\(buses.count) 条 CAN 总线") }
+        if cameras > 0 { parts.append("\(cameras) camera\(cameras == 1 ? "" : "s")") }
+        if !buses.isEmpty { parts.append("\(buses.count) CAN bus\(buses.count == 1 ? "" : "es")") }
         if !ros.isEmpty { parts.append("ROS \(ros)") }
         if !gpu.isEmpty { parts.append("GPU") }
         return parts.isEmpty ? (os.isEmpty ? arch : os) : parts.joined(separator: " · ")

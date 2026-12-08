@@ -15,17 +15,17 @@ struct VIPERDesktopApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1320, height: 840)
         .commands {
-            CommandMenu("机器人") {
-                Button("停机") { model.stop() }
+            CommandMenu("Robot") {
+                Button("Stop") { model.stop() }
                     .keyboardShortcut(".", modifiers: .command)
                     .disabled(model.runId == nil)
-                Button("部署到真机") { model.requestDeploy() }
+                Button("Deploy to robot") { model.requestDeploy() }
                     .keyboardShortcut(.return, modifiers: [.command, .shift])
                     .disabled(!model.view.policyReady || model.view.alive)
                 Divider()
-                Button("换一个任务") { model.backToTasks() }
+                Button("New task") { model.backToTasks() }
                     .disabled(model.phase != .studio)
-                Button("断开机器人") { model.disconnect() }
+                Button("Disconnect robot") { model.disconnect() }
                     .disabled(model.phase == .connect)
             }
         }

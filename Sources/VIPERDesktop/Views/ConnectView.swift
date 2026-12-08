@@ -13,11 +13,11 @@ struct ConnectView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 14) {
                     LogoMark(size: 34)
-                    Text("连接机器人")
+                    Text("Connect a robot")
                         .font(.system(size: 28, weight: .semibold))
                         .tracking(-0.4)
                         .foregroundStyle(Palette.ink)
-                    Text("输入机器人电脑的 SSH 地址。任何机械臂都可以，VIPER 会自动识别。")
+                    Text("Enter the SSH address of the robot's computer. Any arm works; VIPER detects it.")
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.ink2)
                 }
@@ -36,7 +36,7 @@ struct ConnectView: View {
                         Button {
                             model.connect()
                         } label: {
-                            if model.connecting { ProgressView().controlSize(.small) } else { Text("连接") }
+                            if model.connecting { ProgressView().controlSize(.small) } else { Text("Connect") }
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(model.linkText.trimmingCharacters(in: .whitespaces).isEmpty || model.connecting)
@@ -44,11 +44,11 @@ struct ConnectView: View {
                     }
                     HStack(spacing: 6) {
                         Image(systemName: "key").font(.system(size: 11))
-                        Text(model.keyPath.isEmpty ? "使用本机默认密钥" : (model.keyPath as NSString).lastPathComponent)
-                        Button(model.keyPath.isEmpty ? "选择密钥文件…" : "更换") { model.chooseKey() }
+                        Text(model.keyPath.isEmpty ? "Using this Mac's default keys" : (model.keyPath as NSString).lastPathComponent)
+                        Button(model.keyPath.isEmpty ? "Choose key file…" : "Change") { model.chooseKey() }
                             .buttonStyle(.link)
                         if !model.keyPath.isEmpty {
-                            Button("清除") { model.keyPath = "" }.buttonStyle(.link)
+                            Button("Clear") { model.keyPath = "" }.buttonStyle(.link)
                         }
                     }
                     .font(.system(size: 12))
@@ -123,18 +123,18 @@ struct OnboardingCard: View {
         VStack(alignment: .leading, spacing: 12) {
             switch model.onboarding {
             case .install, .start:
-                Text(model.onboarding == .install ? "这台机器人还没接入 VIPER" : "VIPER 连接器没有在运行")
+                Text(model.onboarding == .install ? "This robot is not set up with VIPER yet" : "The VIPER connector is not running")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Text(model.onboarding == .install
-                     ? "将在机器人电脑上安装 VIPER 连接器：自动识别机械臂和相机，不会给机械臂上电。需要一次管理员密码，不会保存。"
-                     : "连接器已安装但没有启动。启动后 VIPER 会识别机械臂和相机，不会给机械臂上电。需要一次管理员密码，不会保存。")
+                     ? "VIPER will install its connector on the robot's computer. It detects the arms and cameras and never powers the arms. Needs the admin password once; it is not stored."
+                     : "The connector is installed but stopped. Once started, VIPER detects the arms and cameras and never powers the arms. Needs the admin password once; it is not stored.")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     if !model.probe.sudoFree {
-                        SecureField("", text: $model.sudoPassword, prompt: Text("\(model.link.map { userOf($0) } ?? "") 的密码").foregroundStyle(Palette.ink3))
+                        SecureField("", text: $model.sudoPassword, prompt: Text("Password for \(model.link.map { userOf($0) } ?? "")").foregroundStyle(Palette.ink3))
                             .textFieldStyle(.plain)
                             .font(.system(size: 13))
                             .focused($focused)
@@ -143,7 +143,7 @@ struct OnboardingCard: View {
                             .frame(height: 36)
                             .field(focused: focused)
                     }
-                    Button(model.onboarding == .install ? "安装并接入" : "启动并接入") { model.finishOnboarding() }
+                    Button(model.onboarding == .install ? "Install and connect" : "Start and connect") { model.finishOnboarding() }
                         .buttonStyle(PrimaryButtonStyle(height: 36))
                         .disabled(!model.probe.sudoFree && model.sudoPassword.isEmpty)
                 }
@@ -154,7 +154,7 @@ struct OnboardingCard: View {
                 }
             case .failed(let why):
                 Text(why).font(.system(size: 12)).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
-                Button("重试") { model.connect() }.buttonStyle(SecondaryButtonStyle())
+                Button("Retry") { model.connect() }.buttonStyle(SecondaryButtonStyle())
             case .none:
                 EmptyView()
             }
@@ -166,6 +166,6 @@ struct OnboardingCard: View {
 
     private func userOf(_ link: RobotLink) -> String {
         let target = link.args.last(where: { !$0.hasPrefix("-") }) ?? ""
-        return target.contains("@") ? String(target.split(separator: "@")[0]) : "机器人"
+        return target.contains("@") ? String(target.split(separator: "@")[0]) : "the robot"
     }
 }

@@ -48,16 +48,16 @@ final class PolicyAgent: ObservableObject {
     /// The policy lives with a remote engine: its own assistant takes the feedback and iterates there.
     private func relay(feedback: String?) async {
         guard let ctx, let engine = ctx.engine else { return }
-        let text = feedback ?? "真机这次没有成功。请回看录像和日志找出原因，改进策略，改好后告诉我。"
-        steps.append(AgentStep(icon: "icloud.and.arrow.up", text: "交给云端引擎处理"))
+        let text = feedback ?? "The last real run failed. Review the films and logs, find the cause, improve the policy, and tell me when it is ready."
+        steps.append(AgentStep(icon: "icloud.and.arrow.up", text: "Handed to the cloud engine"))
         do {
             let replies = try await engine.say(ctx.runId, text)
             steps[steps.count - 1].state = .done
             summary = replies.compactMap { $0["who"].string == "vi" ? $0["text"].string : nil }.joined(separator: "\n\n")
-            if summary.isEmpty { summary = "已经交给云端引擎，它改好后会在进度里告诉你。" }
+            if summary.isEmpty { summary = "The cloud engine has it and will report back in Progress when the policy is updated." }
         } catch {
             steps[steps.count - 1].state = .failed
-            self.error = "云端引擎没有回应：\(error.localizedDescription)"
+            self.error = "The cloud engine did not respond: \(error.localizedDescription)"
         }
     }
 
@@ -75,7 +75,7 @@ final class PolicyAgent: ObservableObject {
         try? fm.removeItem(at: target)
         try? fm.copyItem(at: snapshot, to: target)
         changed = []
-        summary = "已撤销这次修改，策略恢复到修改前。"
+        summary = "Change undone. The policy is back to how it was."
         self.snapshot = nil
     }
 
@@ -85,11 +85,11 @@ final class PolicyAgent: ObservableObject {
         guard let ctx else { return }
         let key = ctx.settings.resolvedAnthropicKey
         guard !key.isEmpty else {
-            error = "还没有配置 AI 密钥：在设置里填入 Anthropic API Key。"
+            error = "No AI key yet: add an Anthropic API key in Settings."
             return
         }
         guard ctx.view.graphDir != nil else {
-            error = "这个任务的策略还没生成，或者引擎不在这台 Mac 上，暂时没法直接修改。"
+            error = "This run has no policy yet, so there is nothing to edit."
             return
         }
 
@@ -103,7 +103,7 @@ final class PolicyAgent: ObservableObject {
             do {
                 reply = try await callModel(messages: messages, key: key)
             } catch {
-                self.error = "AI 暂时连不上：\(error.localizedDescription)"
+                self.error = "Could not reach the AI: \(error.localizedDescription)"
                 return
             }
             let content = reply["content"].array
@@ -239,7 +239,7 @@ final class PolicyAgent: ObservableObject {
         arms' decisions independent so one never waits on the other without need, and stay within the robot's \
         limits in the brief (lowest z, speed).
         5. check_policy after every change and fix what it reports.
-        6. finish with a summary for the user: 2-4 short sentences in the language the user wrote in (Chinese if \
+        6. finish with a summary for the user: 2-4 short sentences in the language the user wrote in (English if \
         unsure), about what the robot did wrong and what it will now do differently, in plain words. Never show \
         code, file names, variable names or JSON to the user.
 
@@ -294,16 +294,16 @@ final class PolicyAgent: ObservableObject {
         let path = input["path"].string ?? ""
         let (icon, text): (String, String) = {
             switch name {
-            case "run_overview": return ("list.bullet.rectangle", "梳理这次运行")
+            case "run_overview": return ("list.bullet.rectangle", "Reviewing the run")
             case "view_replay":
-                return ("film", "逐帧回看真机录像 · \(Words.camera(input["camera"].string ?? ""))")
-            case "read_log": return ("text.magnifyingglass", "阅读运行记录")
-            case "list_policy": return ("point.3.connected.trianglepath.dotted", "查看策略图")
-            case "read_policy_file": return ("eye", "研究「\(skillName(path))」")
-            case "edit_policy_file", "write_policy_file": return ("wand.and.stars", "调整「\(skillName(path))」")
-            case "check_policy": return ("checkmark.shield", "检查新策略能否运行")
-            case "robot_look": return ("cpu", "查看机器人状态")
-            case "finish": return ("sparkles", "整理结论")
+                return ("film", "Watching the real film · \(Words.camera(input["camera"].string ?? ""))")
+            case "read_log": return ("text.magnifyingglass", "Reading the run log")
+            case "list_policy": return ("point.3.connected.trianglepath.dotted", "Reading the policy graph")
+            case "read_policy_file": return ("eye", "Studying \(skillName(path))")
+            case "edit_policy_file", "write_policy_file": return ("wand.and.stars", "Adjusting \(skillName(path))")
+            case "check_policy": return ("checkmark.shield", "Checking the new policy runs")
+            case "robot_look": return ("cpu", "Looking at the robot")
+            case "finish": return ("sparkles", "Summing up")
             default: return ("circle", name)
             }
         }()
@@ -315,11 +315,11 @@ final class PolicyAgent: ObservableObject {
         return steps.count - 1
     }
 
-    /// `scripts/watch_left.py` → `左臂接取 · 盯住来件`, from which subgraph node calls it.
+    /// `scripts/watch_left.py` → `Left catch · Watch for the part`, from which subgraph node calls it.
     private func skillName(_ path: String) -> String {
         let file = (path as NSString).lastPathComponent
-        if file == "workflow.json" { return "策略流程" }
-        if file == "params.json" { return "可调参数" }
+        if file == "workflow.json" { return "Policy flow" }
+        if file == "params.json" { return "Parameters" }
         for (sg, body) in ctx?.view.graphSubgraphs ?? [:] {
             for node in body["nodes"].array where node["calls"].string == file {
                 let id = node["id"].string ?? ""
@@ -327,7 +327,7 @@ final class PolicyAgent: ObservableObject {
             }
         }
         let stem = file.replacingOccurrences(of: ".py", with: "")
-        let shared = ["grasp": "抓取几何", "perceive": "视觉识别", "kinds": "物体分类", "relay": "接力调度", "vlm": "视觉大模型判断"]
+        let shared = ["grasp": "Grasp geometry", "perceive": "Perception", "kinds": "Object classes", "relay": "Relay", "vlm": "Vision model check"]
         return shared[stem] ?? Words.node(stem)
     }
 

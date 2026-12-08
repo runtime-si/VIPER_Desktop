@@ -60,14 +60,17 @@ struct DeployButton: View {
     var body: some View {
         let v = model.view
         if model.stopping {
-            Button {} label: { Text("停机中…") }
+            Button {} label: { Text("Stopping…") }
                 .buttonStyle(PrimaryButtonStyle(tint: Palette.red, full: true))
                 .disabled(true)
         } else if v.deploying || v.onRobot {
             Button { model.stop() } label: {
-                HStack { Image(systemName: "stop.fill"); Text("停机"); Spacer(); Text("⌘.").opacity(0.7) }
+                HStack { Image(systemName: "stop.fill"); Text("Stop"); Spacer(); Text("⌘.").opacity(0.7) }
             }
             .buttonStyle(PrimaryButtonStyle(tint: Palette.red, full: true))
+        } else if v.failure != nil {
+            Button { model.editTask() } label: { Text("Edit task") }
+                .buttonStyle(PrimaryButtonStyle(full: true))
         } else if v.policyReady {
             Button { model.requestDeploy() } label: { Text(label(v)) }
                 .buttonStyle(PrimaryButtonStyle(full: true))
@@ -76,22 +79,22 @@ struct DeployButton: View {
             Button {} label: {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(v.phase == .search ? "正在找策略" : (v.phase == .waiting ? "正在连接" : "正在更新仿真"))
+                    Text(v.phase == .search ? "Finding a policy" : (v.phase == .waiting ? "Connecting" : "Updating simulation"))
                 }
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(SecondaryButtonStyle(height: 40))
             .disabled(true)
         } else {
-            Button { model.rebuild() } label: { Text("继续仿真") }
+            Button { model.rebuild() } label: { Text("Continue in simulation") }
                 .buttonStyle(PrimaryButtonStyle(full: true))
         }
     }
 
     private func label(_ v: RunView) -> String {
-        if !agent.changed.isEmpty { return "部署新策略" }
-        if !v.realEpisodes.isEmpty { return "再上一次真机" }
-        return "部署到真机"
+        if !agent.changed.isEmpty { return "Deploy new policy" }
+        if !v.realEpisodes.isEmpty { return "Run on robot again" }
+        return "Deploy to robot"
     }
 }
 
@@ -107,21 +110,21 @@ struct DeployConfirm: View {
                 .onTapGesture { model.cancelDeploy() }
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("部署到真机").font(.system(size: 18, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Text("机械臂将上电并执行当前策略。").font(.system(size: 13)).foregroundStyle(Palette.ink2)
+                    Text("Deploy to robot").font(.system(size: 18, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text("The arms will be powered and run the current policy.").font(.system(size: 13)).foregroundStyle(Palette.ink2)
                 }
                 VStack(spacing: 0) {
-                    check($atStop, "有人守在急停按钮旁")
+                    check($atStop, "Someone is at the E-stop")
                     Divider().overlay(Palette.line)
-                    check($clear, "物体已摆好，工作范围内没有人")
+                    check($clear, "Objects are in place and the workspace is clear")
                 }
                 .panel(10)
                 HStack {
                     Spacer()
-                    Button("取消") { model.cancelDeploy() }
+                    Button("Cancel") { model.cancelDeploy() }
                         .buttonStyle(SecondaryButtonStyle(height: 36))
                         .keyboardShortcut(.cancelAction)
-                    Button("部署") { model.deploy() }
+                    Button("Deploy") { model.deploy() }
                         .buttonStyle(PrimaryButtonStyle(height: 36))
                         .disabled(!(atStop && clear))
                         .keyboardShortcut(.defaultAction)

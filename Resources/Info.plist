@@ -27,7 +27,7 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>VIPER 通过 SSH 连接局域网里的机器人电脑。</string>
+    <string>VIPER connects to robot computers on your local network over SSH.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_ssh._tcp</string>
